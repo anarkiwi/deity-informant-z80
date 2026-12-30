@@ -68,3 +68,29 @@ as independent scalar slots loses pair aliases. A consumer that wraps a
 stack pointer within page one or increments a popped return address changes
 Z80 control flow. The NMOS discovery module, whole-program lift, native JIT
 and MLIR lowering are outside this test.
+
+## What blocks executable MLIR in DI
+
+The generic worklist accepts this graph. Feeding it to DI's whole-program
+compiler requires additional work upstream of the standalone MLIR-to-C
+compiler.
+
+1. **Discovery and control flow.** DI's `crates/di-lift/src/lib.rs` plans
+   from the NMOS discovery graph. It expects instruction variants, bank
+   configurations and page-one stack checks. Add an entry path accepting
+   decoded IR sites, transfers and unresolved successors, with a CPU-specific
+   strategy for calls, stack guards and deoptimization.
+2. **Register storage.** `deity_informant/wholeprog.py` names 6502 register
+   indices. Native emission and JIT use that register layout. Provide a
+   per-CPU description of register byte ranges and lower partially overlapping
+   definitions before scalar optimization. Treating B and BC as unrelated
+   values makes this fixture's loop bound incorrect.
+3. **Address spaces.** Carry the access identity through the lift and select
+   separate memory and port operations when lowering to MLIR. A Z80 port and
+   a RAM byte can share an offset. A volatile range in a single memory space
+   cannot express that distinction.
+4. **Entry and replay.** `deity_informant/cgen/emit.py` and `harness.py`
+   assume an accumulator argument and a 6502 stack setup. Supply the initial
+   register file, return convention and external effects through the selected
+   CPU and host interfaces. A Z80 batch execution service and reference replay
+   are still needed to validate emitted modules against machine execution.
