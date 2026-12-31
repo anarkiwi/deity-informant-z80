@@ -21,6 +21,7 @@ dependencies = ["deity-informant-ir==0.1.0"]
 Repository = "https://github.com/anarkiwi/deity-informant-z80"
 
 [project.optional-dependencies]
+reference = ["z80==1.2.0", "tqdm"]
 dev = [
     "deity-informant-analysis>=0.2.0,<0.3",
     "z80==1.2.0",

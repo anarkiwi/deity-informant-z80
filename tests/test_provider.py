@@ -1,24 +1,17 @@
 """Execute the emitted operations and compare them to an independent Z80 core."""
 
-from operator import add, lshift, ne, or_, sub
 import struct
 
 import pytest
 from deity_informant_ir import Address, InstructionEffects, Site
-from z80 import Z80Machine
+from z80 import HL, Z80Machine
 
 from deity_informant_z80 import Z80
+from deity_informant_z80.provider import PAIRS
+
+from .evaluator import Bus, execute
 
 PROVIDER: InstructionEffects = Z80()
-PAIRS = ("af", "bc", "de", "hl", "sp")
-BINARY = {"INT_ADD": add, "INT_SUB": sub, "INT_OR": or_, "INT_LEFT": lshift, "INT_NOTEQUAL": ne}
-SUPPORTED = (
-    set(range(0x40, 0x80)) - {0x76}
-    | set(range(6, 0x40, 8))
-    | set(range(1, 0x40, 16))
-    | set(range(3, 0x40, 16))
-    | {0, 0x10, 0x18, 0x32, 0x3A, 0xCD, 0xC9, 0xD3, 0xDB}
-)
 
 
 def _site(pc):
@@ -26,76 +19,64 @@ def _site(pc):
 
 
 def _registers(cpu):
-    return struct.pack("<5H", *(getattr(cpu, name) for name in PAIRS))
+    return struct.pack("<11H", *(getattr(cpu, name) for name in PAIRS))
 
 
-def _execute(ins, registers, ram, ports):
-    spaces = {"r": registers, "u": bytearray(8)}
-    accesses = {a.operation: a for a in ins.accesses if a.direction != "fetch"}
-    fall = (ins.site.pc.offset + sum(s.length for s in ins.bytes)) & 65535
-
-    def get(value):
-        if value.space == "c":
-            return value.offset
-        start = value.offset
-        return int.from_bytes(spaces[value.space][start : start + value.width], "little")
-
-    def put(dst, result):
-        data = (result % (1 << (8 * dst.width))).to_bytes(dst.width, "little")
-        spaces[dst.space][dst.offset : dst.offset + dst.width] = data
-
-    for i, op in enumerate(ins.operations):
-        args = tuple(map(get, op.inputs))
-        if op.opcode in {"BRANCH", "CALL"}:
-            return op.aux
-        if op.opcode == "CBRANCH":
-            return op.aux if args[0] else fall
-        if op.opcode == "RETURN":
-            return args[0]
-        if i in accesses:
-            access = accesses[i]
-            at = get(access.address)
-            assert at == args[0] and access.width == 1
-            port = access.role == "port"
-            if access.direction == "write":
-                if port:
-                    ports.append(("out", at, args[1]))
-                else:
-                    ram[at] = args[1]
-                continue
-            if port:
-                ports.append(("in", at))
-            put(op.output, 0xA5 if port else ram[at])
-        elif op.opcode in {"COPY", "INT_ZEXT"}:
-            put(op.output, args[0])
-        else:
-            put(op.output, BINARY[op.opcode](*args))
-    raise AssertionError("missing transfer")
-
-
-@pytest.mark.parametrize("code", range(256))
-def test_base_encoding(code):
-    site = _site(0xFFFE)
-    encoded = bytes((code, 0xFC, 0x83))
-    if code not in SUPPORTED:
-        with pytest.raises(NotImplementedError):
-            PROVIDER.effects(site, encoded)
-        return
-    ins = PROVIDER.effects(site, encoded)
+def _compare(encoded, flags):
     cpu = Z80Machine()
-    cpu.pc, cpu.af, cpu.bc, cpu.de, cpu.hl, cpu.sp = 0xFFFE, 0xB651, 0x3123, 0xFFFF, 0x1234, 0x0100
-    cpu.memory[-2:], cpu.memory[0] = encoded[:2], encoded[2]
+    cpu.pc, cpu.af, cpu.bc, cpu.de, cpu.hl, cpu.sp = (
+        0xFFFE,
+        0xB600 | flags,
+        0x3123,
+        0xFFFF,
+        0x1234,
+        0x0100,
+    )
+    cpu.alt_af, cpu.alt_bc, cpu.alt_de, cpu.alt_hl = 0x12C8, 0x4651, 0x6983, 0xFEAA
+    cpu.ix, cpu.iy = 0x1238, 0x8400
+    cpu.memory[-2:], cpu.memory[: len(encoded) - 2] = encoded[:2], encoded[2:]
     cpu.memory[0x1234], cpu.memory[0x83FC] = 0x42, 0x87
     cpu.memory[0x100:0x102] = bytes.fromhex("bc 9a")
-    actual, expected = [], []
+    actual, expected = Bus(), []
     cpu.set_input_callback(lambda port: expected.append(("in", port)) or 0xA5)
     cpu.set_output_callback(lambda port, value: expected.append(("out", port, value)))
+    ins = PROVIDER.effects(_site(cpu.pc), encoded)
     registers = bytearray(_registers(cpu))
     ram = bytearray(cpu.memory)
-    pc = _execute(ins, registers, ram, actual)
-    cpu.ticks_to_stop = 1
-    cpu.run()
-    assert (pc, registers, ram, actual) == (cpu.pc, _registers(cpu), bytes(cpu.memory), expected)
+    pc = execute(ins, registers, ram, actual)
+    for _ in range(len(encoded)):
+        cpu.ticks_to_stop = 1
+        cpu.run()
+        if cpu.index_rp_kind is HL:
+            break
+    assert pc == cpu.pc, encoded.hex()
+    assert actual.ports == expected, encoded.hex()
+    assert ram == cpu.memory, encoded.hex()
+    assert registers[1:] == _registers(cpu)[1:], encoded.hex()
+    mask = 0xD7 if encoded[0] == 0xCB and encoded[1] & 0xC7 == 0x46 else 0xFF
+    assert registers[0] & mask == cpu.f & mask, encoded.hex()
+
+
+@pytest.mark.parametrize("prefix", ("", "dd", "fd", "cb", "ddcbfc", "fdcbfc", "ed"))
+@pytest.mark.parametrize("code", range(256))
+def test_encoding(prefix, code):
+    if prefix in ("", "dd", "fd") and code in (0xCB, 0xDD, 0xED, 0xFD):
+        with pytest.raises(ValueError):
+            PROVIDER.effects(_site(0), bytes.fromhex(prefix) + bytes((code,)))
+        return
+    encoded = bytes.fromhex(prefix) + bytes((code, 0xFC, 0x83, 0x45))
+    if prefix == "ed":
+        supported = (
+            (0x40 <= code < 0x80 and code % 8 <= 4) or code in (0x67, 0x6F) or code & 0xE4 == 0xA0
+        )
+    else:
+        supported = prefix.endswith(("cb", "fc")) or code not in (0x76, 0xF3, 0xFB)
+    if not supported:
+        with pytest.raises(NotImplementedError):
+            PROVIDER.effects(_site(0), encoded)
+        return
+    for flags in (0x51, 0xAE):
+        _compare(encoded, flags)
 
 
 def test_call_return_wrap_and_little_endian():
@@ -103,11 +84,11 @@ def test_call_return_wrap_and_little_endian():
     registers[8] = 1
     ram = bytearray(65536)
     call = PROVIDER.effects(_site(0x127F), bytes.fromhex("cd cd ab"))
-    assert _execute(call, registers, ram, []) == 0xABCD
+    assert execute(call, registers, ram, Bus()) == 0xABCD
     assert registers[8:] == b"\xff\xff"
     assert (ram[0], ram[-1]) == (0x12, 0x82)
     ret = PROVIDER.effects(_site(0xABCD), b"\xc9")
-    assert _execute(ret, registers, ram, []) == 0x1282
+    assert execute(ret, registers, ram, Bus()) == 0x1282
     assert registers[8:] == b"\x01\x00"
 
 
@@ -118,7 +99,7 @@ def test_djnz(counter, target, after):
     registers = bytearray(10)
     registers[3] = counter
     ins = PROVIDER.effects(_site(0xFFFF), b"\x10\xfe")
-    assert _execute(ins, registers, bytearray(), []) == target
+    assert execute(ins, registers, bytearray(), Bus()) == target
     assert registers[3] == after
 
 
@@ -135,13 +116,36 @@ def test_loop_into_distinct_io_space():
     ram = bytearray(65536)
     ram[0x3FFF:0x4002] = bytes.fromhex("11 22 33")
     ram[0:2] = bytes.fromhex("ab cd")
-    ports = []
+    bus = Bus()
     registers = bytearray(10)
     pc = 0x100
     for _ in range(15):
         ins = PROVIDER.effects(_site(pc), code[pc - 0x100 :])
-        pc = _execute(ins, registers, ram, ports)
+        pc = execute(ins, registers, ram, bus)
     assert pc == 0xCDAB
     assert registers[6:8] == b"\x02\x40"
-    assert ports == [("out", 0x1134, 0x11), ("out", 0x2234, 0x22), ("out", 0x3334, 0x33)]
-    assert not any(ram[at] for _, at, _ in ports)
+    assert bus.ports == [("out", 0x1134, 0x11), ("out", 0x2234, 0x22), ("out", 0x3334, 0x33)]
+    assert not any(ram[at] for _, at, _ in bus.ports)
+
+
+@pytest.mark.parametrize("data", ("dd fd 21 78 56", "fd dd 66 fc", "dd ed b0", "fd dd cb 01 27"))
+def test_consecutive_prefixes(data):
+    _compare(bytes.fromhex(data), 0x5A)
+
+
+def test_indexed_fetch_and_operand_origins():
+    ins = PROVIDER.effects(_site(0xFFFE), bytes.fromhex("fd 36 80 65 10"))
+    assert [a.role for a in ins.accesses] == ["opcode", "opcode", "operand", "operand", "data"]
+    offset, store = ins.operations[:2]
+    assert offset.inputs[1].origins == (Address("m", 0),)
+    assert store.inputs[1].origins == (Address("m", 1),)
+    assert [s.length for s in ins.bytes] == [2, 2]
+
+
+def test_false_conditional_return_has_no_stack_reads():
+    registers = bytearray(22)
+    registers[0] = 0x40
+    ins = PROVIDER.effects(_site(0xFFFF), b"\xc0")
+    bus = Bus()
+    assert execute(ins, registers, {}, bus) == 0
+    assert bus.trace == [(0xFFFF, "r-m-")]

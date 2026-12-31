@@ -1,0 +1,93 @@
+"""Host output contracts for complete routines."""
+
+from dataclasses import replace
+import os
+from pathlib import Path
+
+import pytest
+
+from deity_informant_z80 import _fixtures
+from deity_informant_z80.corpus import REGISTERS, sdcc, stateful, synthetic, zx0
+from deity_informant_z80.reference import run
+
+
+def _check(case):
+    result = run(case)
+    assert result.pc == case.stop
+    assert REGISTERS.unpack(result.registers)[4] == REGISTERS.unpack(case.registers)[4] + 2
+    address, expected = case.expected
+    assert result.memory[address : address + len(expected)] == expected
+    return result
+
+
+@pytest.mark.parametrize("case", tuple(synthetic()), ids=lambda case: case.name)
+def test_generated(case):
+    result = _check(case)
+    if case.name.startswith("stream-"):
+        ports = []
+        accumulator = 0x40
+        for value in case.inputs:
+            ports.extend((("in", accumulator << 8, value), ("out", value << 8, value)))
+            accumulator = value
+        assert result.ports == tuple(ports)
+        assert result.steps == 2 + 5 * len(case.inputs)
+    else:
+        assert not result.ports
+    if "-set-" in case.name:
+        assert result.steps == 6
+        assert result.registers[14:16] == case.registers[:2]
+        assert result.memory[0x4000] == case.expected[1][0]
+
+
+def test_replay_limits():
+    stream = next(synthetic())
+    with pytest.raises(TimeoutError, match="instruction limit"):
+        run(replace(stream, limit=1))
+    with pytest.raises(ValueError, match="exhausted"):
+        run(replace(stream, inputs=b""))
+    with pytest.raises(ValueError, match="unused"):
+        run(replace(stream, inputs=b"ab"))
+    with pytest.raises(ValueError, match="prefixes"):
+        run(replace(stream, memory=b"\xdd" * 65536))
+
+
+def test_successive_entries():
+    calls = stateful()
+    init = next(calls)
+    result = _check(init)
+    for step in calls:
+        assert step.origin == init.entry < step.entry
+        assert step.memory == result.memory
+        result = _check(replace(step, memory=result.memory))
+
+
+def test_reject_changed_source(tmp_path, monkeypatch):
+    source = tmp_path / "source.tar.gz"
+    source.write_bytes(b"unverified archive")
+    monkeypatch.setattr(_fixtures, "_URL", source.as_uri())
+    cache = tmp_path / "cache"
+    with pytest.raises(ValueError, match="checksum"):
+        _fixtures.prepare(cache, 0, (), {})
+    assert not list(cache.iterdir())
+
+
+@pytest.fixture(name="cache")
+def fixture_cache():
+    if "Z80_CORPUS" not in os.environ:
+        pytest.skip("set Z80_CORPUS to the prepared cache")
+    return Path(os.environ["Z80_CORPUS"])
+
+
+def test_sdcc(cache):
+    for case in sdcc(cache):
+        result = _check(case)
+        assert not result.ports
+        assert result.memory[case.origin : case.origin + len(case.code)] == case.code
+
+
+def test_zx0(cache):
+    for case in zx0(cache):
+        result = _check(case)
+        after = result.memory[case.entry : case.entry + len(case.code)]
+        assert (after != case.code) == case.name.startswith("zx0-turbo-")
+        assert not result.ports
