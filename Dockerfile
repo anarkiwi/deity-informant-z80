@@ -1,5 +1,9 @@
 ARG PYTHON_VERSION=3.12
 FROM python:${PYTHON_VERSION}-slim-trixie AS base
+FROM base AS fixtures
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc libc6-dev pasmo sdcc ca-certificates && rm -rf /var/lib/apt/lists/*
+
 FROM base AS build
 WORKDIR /src
 COPY pyproject.toml .
@@ -14,7 +18,13 @@ COPY tests tests
 RUN /venv/bin/python -m build --no-isolation --outdir /dist \
     && /venv/bin/pip install --no-deps --force-reinstall /dist/*.whl
 
+FROM fixtures AS corpus
+COPY --from=build /venv /venv
+RUN /venv/bin/python -m deity_informant_z80.corpus /corpus
+
 FROM base AS test
+COPY --from=corpus /corpus /corpus
+ENV Z80_CORPUS=/corpus
 ENV PATH="/venv/bin:${PATH}" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
 COPY --from=build /venv /venv
 COPY --from=build /dist /dist

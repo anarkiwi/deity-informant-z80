@@ -1,6 +1,6 @@
 # Deity Informant Z80
 
-A Python 3.12+ instruction provider for a [subset of the Z80](docs/provider.md).
+A Python 3.12+ instruction provider for the [Z80 integer instruction set](docs/provider.md).
 It emits instructions and ordered access sites in
 [Deity Informant IR](https://github.com/anarkiwi/deity-informant-ir).
 
@@ -20,3 +20,8 @@ assert instruction.operations[-1].aux == 0x1000
 
 See [the loop fixture](tests/test_pipeline.py) for a graph, snapshot round trip
 and backwards register liveness analysis.
+
+The [machine-independent corpus](docs/corpus.md) includes generated routines,
+SDCC kernels and ZX0 decompression. Install the `reference` extra for
+bounded emulator replay. The [provider guide](docs/provider.md) covers
+the register projection, unsupported instructions and vector tests.
