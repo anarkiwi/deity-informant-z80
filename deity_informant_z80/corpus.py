@@ -3,7 +3,9 @@
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from itertools import accumulate, product
+from operator import add, sub, xor
 from pathlib import Path
+from random import Random
 import struct
 
 from .provider import PAIRS
@@ -164,6 +166,59 @@ def synthetic() -> Iterator[Case]:
                 data=bytes(size - 1) + b"Z" if backward else b"Z",
                 expected=(_BUFFER, b"Z" * size),
             )
+
+
+_TRANSFORMS = ((0xC6, add), (0xD6, sub), (0xEE, xor))
+_CALL = struct.Struct("<BH")
+
+
+def _loop_end(body_size):
+    # DJNZ back to the first instruction of the body, then RET.
+    return struct.pack("<BbB", 0x10, -(body_size + 2), 0xC9)
+
+
+def _call_after(prefix, suffix, opcode=0xCD):
+    target = _ENTRY + len(prefix) + _CALL.size + len(suffix)
+    return prefix + _CALL.pack(opcode, target) + suffix
+
+
+def _forms(count, operations):
+    read = b"\x7e"  # LD A,(HL)
+    mask = b"\xe6\x7f"  # AND 127
+    tail = operations + b"\x77\x23"  # LD (HL),A / INC HL
+    step = read + mask + tail
+    counter = bytes((6, count))  # LD B,count
+    yield "straight", step * count + b"\xc9"
+    yield "loop", counter + step + _loop_end(len(step))
+    main = _call_after(counter, _loop_end(_CALL.size))
+    yield "nested", _call_after(main + read, tail + b"\xc9") + mask + b"\xc9"
+    # OR A / CALL M,clear / ... / clear: XOR 128 / RET
+    yield "conditional", _call_after(main + read + b"\xb7", tail + b"\xc9", 0xFC) + b"\xee\x80\xc9"
+
+
+def generated(seed: int = 0, depth: int = 4) -> Iterator[Case]:
+    """Compose reversible byte operations after stripping each input's high bit."""
+    if seed < 0:
+        raise ValueError("seed must be non-negative")
+    # The counted loop needs seven fixed bytes and two per immediate operation.
+    if not 1 <= depth <= (128 - 7) // 2:
+        raise ValueError("depth must be between 1 and 60 for DJNZ")
+    rng = Random(seed)
+    data = b"\x00\x7f\x80\xff" + rng.randbytes(2)
+    output = bytes(value & 127 for value in data)
+    operations = bytearray()
+    for _ in range(depth):
+        opcode, transform = rng.choice(_TRANSFORMS)
+        operand = rng.randrange(1, 256)
+        operations.extend((opcode, operand))
+        output = bytes(transform(value, operand) & 255 for value in output)
+    for kind, code in _forms(len(data), bytes(operations)):
+        yield _case(
+            f"generated-{seed}-{depth}-{kind}",
+            code,
+            data=data,
+            expected=(_BUFFER, output),
+        )
 
 
 _VARIANTS = ("standard", "standard_back", "turbo")
