@@ -215,11 +215,56 @@ def sdcc(directory: Path) -> Iterator[Case]:
             )
 
 
+def _copy_cases(directory: Path) -> Iterator[Case]:
+    for name in ("memcpy", "memmove"):
+        code = (directory / f"{name}.bin").read_bytes()
+        for count in (0, 1, 257):
+            offsets = (count + 1,) if name == "memcpy" else (-1, 0, 1)
+            for delta in offsets:
+                src = 2
+                dst = src + delta
+                size = max(src, dst) + count + 1
+                data = bytes(i & 255 for i in range(size))
+                result = bytearray(data)
+                result[dst : dst + count] = data[src : src + count]
+                yield _case(
+                    f"libc-{name}-{count}-{delta:+d}",
+                    code,
+                    data=data,
+                    hl=_BUFFER + src,
+                    de=_BUFFER + dst,
+                    bc=count,
+                    expected=(_BUFFER, bytes(result)),
+                )
+
+
+def libc(directory: Path) -> Iterator[Case]:
+    """Call pinned z88dk string and memory routines at their register entry points."""
+    code = (directory / "strlen.bin").read_bytes()
+    for length in (0, 1, 255, 256, 257):
+        data = b"x" * length + b"\0!"
+        yield _case(f"libc-strlen-{length}", code, data=data, expected=(_BUFFER, data))
+
+    code = (directory / "strcmp.bin").read_bytes()
+    strings = (b"", b"a", b"ab", b"\xff")
+    for left, right in product(strings, repeat=2):
+        data = left + b"\0" + right + b"\0!"
+        yield _case(
+            f"libc-strcmp-{left.hex()}-{right.hex()}",
+            code,
+            data=data,
+            hl=_BUFFER + len(left) + 1,
+            de=_BUFFER,
+            expected=(_BUFFER, data),
+        )
+    yield from _copy_cases(directory)
+
+
 if __name__ == "__main__":
     import argparse
 
     from ._fixtures import prepare
 
-    parser = argparse.ArgumentParser(description="Build SDCC and pinned ZX0 test fixtures")
+    parser = argparse.ArgumentParser(description="Build SDCC, z88dk and ZX0 test fixtures")
     parser.add_argument("directory", type=Path)
     prepare(parser.parse_args().directory, _ENTRY, _VARIANTS, _PAYLOADS)

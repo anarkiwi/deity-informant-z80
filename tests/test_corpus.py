@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from deity_informant_z80 import _fixtures
-from deity_informant_z80.corpus import REGISTERS, sdcc, stateful, synthetic, zx0
+from deity_informant_z80.corpus import REGISTERS, libc, sdcc, stateful, synthetic, zx0
 from deity_informant_z80.reference import run
 
 
@@ -91,3 +91,34 @@ def test_zx0(cache):
         after = result.memory[case.entry : case.entry + len(case.code)]
         assert (after != case.code) == case.name.startswith("zx0-turbo-")
         assert not result.ports
+
+
+def _check_strcmp(case, result):
+    _, _, left, right, *_ = REGISTERS.unpack(case.registers)
+    af, _, cursor, hl, *_ = REGISTERS.unpack(result.registers)
+    a = case.memory[left : case.memory.index(0, left)]
+    b = case.memory[right : case.memory.index(0, right)]
+    index = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    assert cursor == left + index
+    assert bool(af & 1) == (a < b)
+    assert bool(af & 64) == (a == b)
+    assert hl >> 8 == af >> 8 == (case.memory[left + index] - case.memory[right + index]) & 255
+
+
+def test_libc(cache):
+    for case in libc(cache):
+        result = _check(case)
+        assert not result.ports
+        _, count, dst, src, *_ = REGISTERS.unpack(case.registers)
+        af, remaining, end, hl, *_ = REGISTERS.unpack(result.registers)
+        if case.name.startswith("libc-strlen-"):
+            assert hl == case.memory.index(0, src) - src
+            assert remaining == 65535 - hl
+            assert bool(af & 64) == (hl == 0)
+        elif case.name.startswith("libc-strcmp-"):
+            _check_strcmp(case, result)
+        else:
+            assert hl == dst
+            assert end == dst + (count if dst != src else 0)
+            assert remaining == (count if dst == src else 0)
+            assert not af & 1
