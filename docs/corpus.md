@@ -29,6 +29,7 @@ cache files fail the tests. Without it, pytest skips the SDCC, z88dk and ZX0 tes
 | `synthetic()` | Alternate registers and indexed SET with signed displacements, overlapping LDIR and LDDR | Bit masks and propagated bytes |
 | `synthetic()` | Indirect jump through a RAM table, writes to a later opcode or operand | Selected arithmetic result and patched loop output |
 | `stateful()`, included in `synthetic()` | One initializer and repeated calls to a second entry in the same image | Accumulating byte with wrap, RAM carried between calls |
+| `generated(seed, depth)` | Equivalent straight-line, loop, nested call and conditional call programs | Byte transform and complete return registers |
 | `sdcc(path)` | C prefix sum and insertion sort over length-prefixed byte arrays, compiled without startup code or a runtime library | Python prefix sums modulo 256 and sorted bytes |
 | `libc(path)` | z88dk `strlen`, `strcmp`, `memcpy` and `memmove` | String lengths, byte comparisons, register and flag results, copies with guarded destinations |
 | `zx0(path)` | Standard, backwards and self-modifying turbo decoders on literals, runs and repeated spans | Original decompressed bytes |
@@ -37,6 +38,22 @@ The SDCC functions take the buffer pointer in HL under `__sdcccall(1)`.
 The fixture builder checks the archive SHA-256 for a [pinned ZX0 revision](https://github.com/einar-saukas/ZX0/tree/ecde3a2ae05061fe06469ed46df81a33b7de7d86)
 before extracting it, builds its C compressor and assembles its decoder
 sources with Pasmo. Generated code and compressed streams stay in the cache.
+
+## Composed programs
+
+`generated(seed=0, depth=4)` uses a local random stream seeded by a non-negative
+integer. It chooses input bytes, arithmetic and XOR operations, and their
+immediate operands. Depth controls the number of operations per byte. The
+signed displacement of `DJNZ` permits depths from 1 through 60.
+
+Each of four programs clears the high bit of every input byte, applies the
+same operations modulo 256 and writes the result in place. The first unrolls
+the work. The next uses a counted loop. The third calls a subroutine that
+calls a masking helper. The fourth checks the sign and calls a helper only
+for bytes with the high bit set. The inputs exercise both paths. A Python
+model supplies the expected buffer. Tests also compare all register bytes
+across the four forms. The different call sites leave distinct return
+addresses below the restored stack pointer.
 
 ## z88dk libc
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from deity_informant_z80 import _fixtures
-from deity_informant_z80.corpus import REGISTERS, libc, sdcc, stateful, synthetic, zx0
+from deity_informant_z80.corpus import REGISTERS, generated, libc, sdcc, stateful, synthetic, zx0
 from deity_informant_z80.reference import run
 
 
@@ -122,3 +122,27 @@ def test_libc(cache):
             assert end == dst + (count if dst != src else 0)
             assert remaining == (count if dst == src else 0)
             assert not af & 1
+
+
+@pytest.mark.parametrize(("seed", "depth"), [(0, 1), (1, 4), (12345, 60)])
+def test_equivalent_programs(seed, depth):
+    cases = tuple(generated(seed, depth))
+    assert cases == tuple(generated(seed, depth))
+    assert len({c.code for c in cases}) == 4
+    assert len({c.expected for c in cases}) == 1
+    straight, loop, nested, conditional = results = [_check(c) for c in cases]
+    assert len({r.registers for r in results}) == 1
+    assert all(not r.ports for r in results)
+    start, output = cases[0].expected
+    assert output[0] == output[2] != output[1] == output[3]
+    data = cases[0].memory[start : start + len(output)]
+    assert loop.steps == straight.steps + 1 + len(data)
+    assert nested.steps == loop.steps + 4 * len(data)
+    assert conditional.steps == nested.steps + len(data) - 2 * sum(x < 128 for x in data)
+
+
+def test_generator_parameters():
+    assert all(a.code != b.code for a, b in zip(generated(0), generated(1), strict=True))
+    for seed, depth in ((-1, 1), (1, 0), (1, 61)):
+        with pytest.raises(ValueError):
+            list(generated(seed, depth))
