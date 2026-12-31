@@ -19,7 +19,7 @@ pytest tests/test_corpus.py -n auto --dist=worksteal
 ```
 
 Only the preparation command downloads source. With `Z80_CORPUS` set, missing
-cache files fail the tests. Without it, pytest skips the SDCC and ZX0 tests.
+cache files fail the tests. Without it, pytest skips the SDCC, z88dk and ZX0 tests.
 
 ## Progression
 
@@ -30,12 +30,28 @@ cache files fail the tests. Without it, pytest skips the SDCC and ZX0 tests.
 | `synthetic()` | Indirect jump through a RAM table, writes to a later opcode or operand | Selected arithmetic result and patched loop output |
 | `stateful()`, included in `synthetic()` | One initializer and repeated calls to a second entry in the same image | Accumulating byte with wrap, RAM carried between calls |
 | `sdcc(path)` | C prefix sum and insertion sort over length-prefixed byte arrays, compiled without startup code or a runtime library | Python prefix sums modulo 256 and sorted bytes |
+| `libc(path)` | z88dk `strlen`, `strcmp`, `memcpy` and `memmove` | String lengths, byte comparisons, register and flag results, copies with guarded destinations |
 | `zx0(path)` | Standard, backwards and self-modifying turbo decoders on literals, runs and repeated spans | Original decompressed bytes |
 
 The SDCC functions take the buffer pointer in HL under `__sdcccall(1)`.
 The fixture builder checks the archive SHA-256 for a [pinned ZX0 revision](https://github.com/einar-saukas/ZX0/tree/ecde3a2ae05061fe06469ed46df81a33b7de7d86)
 before extracting it, builds its C compressor and assembles its decoder
 sources with Pasmo. Generated code and compressed streams stay in the cache.
+
+## z88dk libc
+
+The builder verifies each source SHA-256 against the [pinned string routines](https://github.com/z88dk/z88dk/tree/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80).
+Pasmo selects the Z80 path with unrolling disabled. The builder removes section
+and linkage directives, supplies the configuration symbols and expands
+`ld hl,de` to `ld h,d` followed by `ld l,e` per the [z88dk encoding tests](https://github.com/z88dk/z88dk/blob/b6da0b9a269d03ead7de48cc7a427172ccfceec0/src/z80asm/dev/cpu/cpu_test_z80_ok.asm).
+The `memmove` image includes `memcpy` for its shared entry points.
+
+Each call starts directly at the routine's register entry. For `strlen` and
+`strcmp`, `case.expected` covers the unchanged input and the tests check the
+return registers separately. The comparison checks the first differing byte,
+carry and zero flags for unsigned input including high-bit bytes. Copy cases
+check the destination pointer, remaining count and the entire test region.
+The overlap oracle takes a snapshot of the source before copying.
 
 ## Reference replay
 

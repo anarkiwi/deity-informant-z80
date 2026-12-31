@@ -22,6 +22,6 @@ See [the loop fixture](tests/test_pipeline.py) for a graph, snapshot round trip
 and backwards register liveness analysis.
 
 The [machine-independent corpus](docs/corpus.md) includes generated routines,
-SDCC kernels and ZX0 decompression. Install the `reference` extra for
+SDCC kernels, z88dk libc and ZX0 decompression. Install the `reference` extra for
 bounded emulator replay. The [provider guide](docs/provider.md) covers
 the register projection, unsupported instructions and vector tests.
