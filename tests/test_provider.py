@@ -1,13 +1,12 @@
 """Execute the emitted operations and compare them to an independent Z80 core."""
 
-import struct
-
 import pytest
 from deity_informant_ir import Address, InstructionEffects, Site
-from z80 import HL, Z80Machine
+from z80 import HL
 
 from deity_informant_z80 import Z80
-from deity_informant_z80.provider import PAIRS
+from deity_informant_z80.provider import CONTROL
+from deity_informant_z80.reference import Machine
 
 from .evaluator import Bus, execute
 
@@ -18,12 +17,8 @@ def _site(pc):
     return Site(Address("m", pc), "flat", 0)
 
 
-def _registers(cpu):
-    return struct.pack("<11H", *(getattr(cpu, name) for name in PAIRS))
-
-
-def _compare(encoded, flags):
-    cpu = Z80Machine()
+def _compare(encoded, flags, **state):
+    cpu = Machine()
     cpu.pc, cpu.af, cpu.bc, cpu.de, cpu.hl, cpu.sp = (
         0xFFFE,
         0xB600 | flags,
@@ -34,6 +29,8 @@ def _compare(encoded, flags):
     )
     cpu.alt_af, cpu.alt_bc, cpu.alt_de, cpu.alt_hl = 0x12C8, 0x4651, 0x6983, 0xFEAA
     cpu.ix, cpu.iy = 0x1238, 0x8400
+    for name, value in state.items():
+        setattr(cpu, name, value)
     cpu.memory[-2:], cpu.memory[: len(encoded) - 2] = encoded[:2], encoded[2:]
     cpu.memory[0x1234], cpu.memory[0x83FC] = 0x42, 0x87
     cpu.memory[0x100:0x102] = bytes.fromhex("bc 9a")
@@ -41,7 +38,7 @@ def _compare(encoded, flags):
     cpu.set_input_callback(lambda port: expected.append(("in", port)) or 0xA5)
     cpu.set_output_callback(lambda port, value: expected.append(("out", port, value)))
     ins = PROVIDER.effects(_site(cpu.pc), encoded)
-    registers = bytearray(_registers(cpu))
+    registers = bytearray(cpu.registers)
     ram = bytearray(cpu.memory)
     pc = execute(ins, registers, ram, actual)
     for _ in range(len(encoded)):
@@ -52,7 +49,7 @@ def _compare(encoded, flags):
     assert pc == cpu.pc, encoded.hex()
     assert actual.ports == expected, encoded.hex()
     assert ram == cpu.memory, encoded.hex()
-    assert registers[1:] == _registers(cpu)[1:], encoded.hex()
+    assert registers[1:] == cpu.registers[1:], encoded.hex()
     mask = 0xD7 if encoded[0] == 0xCB and encoded[1] & 0xC7 == 0x46 else 0xFF
     assert registers[0] & mask == cpu.f & mask, encoded.hex()
 
@@ -67,16 +64,25 @@ def test_encoding(prefix, code):
     encoded = bytes.fromhex(prefix) + bytes((code, 0xFC, 0x83, 0x45))
     if prefix == "ed":
         supported = (
-            (0x40 <= code < 0x80 and code % 8 <= 4) or code in (0x67, 0x6F) or code & 0xE4 == 0xA0
+            (0x40 <= code < 0x80 and code % 8 <= 6)
+            or code in (0x47, 0x57, 0x67, 0x6F)
+            or code & 0xE4 == 0xA0
         )
     else:
-        supported = prefix.endswith(("cb", "fc")) or code not in (0x76, 0xF3, 0xFB)
+        supported = prefix.endswith(("cb", "fc")) or code != 0x76
     if not supported:
         with pytest.raises(NotImplementedError):
             PROVIDER.effects(_site(0), encoded)
         return
     for flags in (0x51, 0xAE):
         _compare(encoded, flags)
+
+
+@pytest.mark.parametrize("data", ("f3", "fb", "ed 46", "ed 56", "ed 5e", "ed 47", "ed 57", "ed 45"))
+@pytest.mark.parametrize("state", ((0x00, 2, 0, 0), (0xA8, 0, 0, 1), (0x28, 1, 1, 0), (1, 2, 1, 1)))
+def test_interrupt_state(data, state):
+    """Each enable flag and mode, and every I flag result, from differing prior states."""
+    _compare(bytes.fromhex(data) + b"\0\0", 0x51, **dict(zip(CONTROL, state, strict=True)))
 
 
 def test_call_return_wrap_and_little_endian():

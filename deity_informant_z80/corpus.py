@@ -8,13 +8,14 @@ from pathlib import Path
 from random import Random
 import struct
 
-from .provider import PAIRS
+from .provider import CONTROL, PAIRS
 
 _ENTRY = 0x2000
 _BUFFER = 0x4000
 _OUTPUT = 0x8000
 _STOP = 0x1234
-REGISTERS = struct.Struct(f"<{len(PAIRS)}H")
+STATE = PAIRS + CONTROL
+REGISTERS = struct.Struct(f"<{len(PAIRS)}H{len(CONTROL)}B")
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +42,7 @@ def _case(name, code, *, entry=_ENTRY, data=b"", expected=None, **pairs):
         memory[(entry + offset) & 65535] = byte
     memory[_BUFFER : _BUFFER + len(data)] = data
     struct.pack_into("<H", memory, pairs["sp"], _STOP)
-    registers = REGISTERS.pack(*(pairs.get(name, 0) for name in PAIRS))
+    registers = REGISTERS.pack(*(pairs.get(name, 0) for name in STATE))
     return Case(name, code, entry, _STOP, registers, bytes(memory), origin=entry, expected=expected)
 
 

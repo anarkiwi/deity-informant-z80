@@ -4,9 +4,11 @@ from deity_informant_ir import Access, Address, Instruction, Op, Opcode as O, Sp
 
 MOD = 65536
 PAIRS = ("af", "bc", "de", "hl", "sp", "ix", "iy", "alt_af", "alt_bc", "alt_de", "alt_hl")
+CONTROL = ("i", "int_mode", "iff1", "iff2")
 AF, BC, DE, HL, SP, IX, IY, AF2, BC2, DE2, HL2 = (
     Value("r", 2 * i, 2, ()) for i in range(len(PAIRS))
 )
+I, IM, IFF1, IFF2 = (Value("r", 2 * len(PAIRS) + i, 1, ()) for i in range(len(CONTROL)))
 
 
 def byte(value, index=0):

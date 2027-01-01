@@ -4,8 +4,7 @@ from dataclasses import dataclass, field
 
 from z80 import HL, Z80Machine
 
-from .corpus import REGISTERS, Case
-from .provider import PAIRS
+from .corpus import REGISTERS, STATE, Case
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,13 +18,33 @@ class Result:
     steps: int
 
 
+class Machine(Z80Machine):
+    """The emulator with its registers and interrupt state as one provider register file."""
+
+    @property
+    def int_mode(self) -> int:
+        return self._Z80State__int_mode[0]
+
+    @int_mode.setter
+    def int_mode(self, value: int) -> None:
+        self._Z80State__int_mode[0] = value
+
+    @property
+    def registers(self) -> bytes:
+        return REGISTERS.pack(*(getattr(self, name) for name in STATE))
+
+    @registers.setter
+    def registers(self, data: bytes) -> None:
+        for name, value in zip(STATE, REGISTERS.unpack(data), strict=True):
+            setattr(self, name, value)
+
+
 def run(case: Case) -> Result:
     """Count each block repeat separately and consume index prefixes with their opcode."""
-    cpu = Z80Machine()
+    cpu = Machine()
     cpu.pc = case.entry
     cpu.memory[:] = case.memory
-    for name, value in zip(PAIRS, REGISTERS.unpack(case.registers), strict=True):
-        setattr(cpu, name, value)
+    cpu.registers = case.registers
     ports = []
     inputs = iter(case.inputs)
     missing = False
@@ -57,5 +76,4 @@ def run(case: Case) -> Result:
             raise ValueError(f"{case.name} exhausted port inputs")
     if next(inputs, None) is not None:
         raise ValueError(f"{case.name} left unused port inputs")
-    registers = REGISTERS.pack(*(getattr(cpu, name) for name in PAIRS))
-    return Result(cpu.pc, registers, bytes(cpu.memory), tuple(ports), steps)
+    return Result(cpu.pc, cpu.registers, bytes(cpu.memory), tuple(ports), steps)

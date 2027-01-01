@@ -13,11 +13,14 @@ from ._ir import (
     B,
     BC,
     BC2,
+    CONTROL,
     DE,
     DE2,
     F,
     HL,
     HL2,
+    IFF1,
+    IFF2,
     IX,
     IY,
     MOD,
@@ -29,7 +32,7 @@ from ._ir import (
     const,
 )
 
-__all__ = ["PAIRS", "Z80"]
+__all__ = ["CONTROL", "PAIRS", "Z80"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +236,9 @@ def _misc(b, ins):
         _port(b, ins)
     elif code == 0xEB:
         b.exchange(DE, HL)
+    elif code in (0xF3, 0xFB):
+        for enable in (IFF1, IFF2):
+            b.move(enable, const(ins.y & 1))
     elif code == 0xE3:
         _stack_exchange(b, ins.pair)
     else:
