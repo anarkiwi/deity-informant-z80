@@ -11,14 +11,15 @@ instructions raise `NotImplementedError`.
 
 | Family | Coverage |
 | --- | --- |
-| Base | All ordinary opcodes except HALT, DI and EI. CB, ED, DD and FD introduce further bytes. |
+| Base | All ordinary opcodes except HALT. CB, ED, DD and FD introduce further bytes. |
 | CB | Rotates, shifts including SLL, BIT, RES and SET |
 | DD, FD | IX and IY operations, index halves and signed displacements. Repeated prefixes select the last index register. ED ignores an index prefix. |
 | DD CB d, FD CB d | Indexed bit operations, including register copies from read-modify-write instructions |
-| ED | IN and OUT through BC, ADC/SBC HL, absolute word loads and stores, NEG, RRD, RLD, block transfers, block comparisons and block I/O |
+| ED | IN and OUT through BC, ADC/SBC HL, absolute word loads and stores, NEG, RRD, RLD, IM, RETI, RETN, LD between A and I, block transfers, block comparisons and block I/O |
 
 The projection covers the primary and alternate pairs, SP, IX, IY, PC,
-documented flags, RAM and ports. It excludes interrupts, refresh, internal
+I, the interrupt mode and enable flags, documented flags, RAM and ports. It
+excludes interrupt acceptance, refresh (so LD between A and R), internal
 state such as WZ and Q, cycle timing and exact undocumented flag behavior.
 Code that depends on bits 3 and 5 of F can observe differences via PUSH AF.
 The [Zilog Z80 CPU User Manual](https://www.zilog.com/docs/z80/um0080.pdf)
@@ -27,7 +28,8 @@ describes the documented instruction set.
 ## IR conventions
 
 * Values use byte offsets. The little-endian register space `r` stores AF,
-  BC, DE, HL, SP, IX, IY, AF′, BC′, DE′ and HL′ in that order. The first
+  BC, DE, HL, SP, IX, IY, AF′, BC′, DE′ and HL′ in that order, then the bytes
+  I, interrupt mode, IFF1 and IFF2. The first
   bytes are F, A, C, B. A write to B changes the high byte of BC and
   preserves C. Temporaries in `u` have the same byte order and are local to
   an instruction. Constants use `c`. Immediate values and displacements
@@ -45,6 +47,9 @@ describes the documented instruction set.
   following PC. Conditional calls and returns branch to the following PC
   before any stack accesses if the condition fails. CALL's input holds
   the saved address. BRANCHIND and RETURN transfer directly to their input.
+* DI, EI, IM, RETI and RETN only update the interrupt state. A host that
+  delivers interrupts reads it between instructions, and delays them by one
+  instruction after EI.
 * Block operations perform one iteration. A continuing repeat transfers
   back to the ED byte. Re-fetching allows code writes between iterations.
 

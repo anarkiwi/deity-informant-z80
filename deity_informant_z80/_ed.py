@@ -3,7 +3,7 @@
 from deity_informant_ir import Op, Opcode as O
 
 from . import _alu as alu
-from ._ir import A, B, BC, C, DE, F, HL, L, MOD, REG, const
+from ._ir import A, B, BC, C, DE, F, HL, I, IFF1, IFF2, IM, L, MOD, REG, const
 
 
 def _nibbles(b, left):
@@ -89,11 +89,30 @@ def _block(b, ins):
     return None
 
 
+def _control(b, ins):
+    """Interrupt mode, returns from interrupts and transfers between A and I."""
+    if ins.z == 5:
+        b.move(IFF1, IFF2)
+        target = b.temp(2)
+        b.pop(target)
+        return Op(O.RETURN, (target,))
+    if ins.z == 6:
+        b.move(IM, const(max(0, (ins.y & 3) - 1)))
+    elif ins.code == 0x47:
+        b.move(I, A)
+    else:
+        b.move(A, I)
+        b.move(F, b.join(alu.sz(b, A), b.mask(F, alu.C), b.shift(IFF2, 2)))
+    return None
+
+
 def extended(b, ins):
     if ins.code & 0xE4 == 0xA0:
         return _block(b, ins)
     if ins.code in (0x67, 0x6F):
         _nibbles(b, ins.code == 0x6F)
+    elif ins.code in (0x47, 0x57) or (ins.code >> 6 == 1 and ins.z in (5, 6)):
+        return _control(b, ins)
     elif ins.code >> 6 != 1 or ins.z > 4:
         raise NotImplementedError(f"unsupported Z80 opcode ed {ins.code:02x}")
     elif ins.z == 0:

@@ -7,7 +7,7 @@ from .vectors import check, files
 
 def test_file_groups():
     names = files("all")
-    assert len(names) == len(set(names)) == 1573
+    assert len(names) == len(set(names)) == 1597
     assert len(files("original")) == 88
     assert set(files("original")) < set(files("base"))
     assert {"db", "ed b0", "fd cb __ 46", "dd 21"} <= set(names)
@@ -24,6 +24,10 @@ def test_vector_input():
         bc_=0,
         de_=0,
         hl_=0,
+        i=0,
+        im=0,
+        iff1=0,
+        iff2=0,
         a=0x44,
         ram=[[65535, 0xDB], [0, 0x20]],
     )

@@ -40,12 +40,14 @@ def files(group):
         codes = [
             c
             for c in codes
-            if (c < 0x80 and c % 8 <= 4) or (c >= 0xA0 and c % 8 < 4) or c in (0x67, 0x6F)
+            if (c < 0x80 and c % 8 <= 6)
+            or (c >= 0xA0 and c % 8 < 4)
+            or c in (0x47, 0x57, 0x67, 0x6F)
         ]
     elif group.endswith("cb"):
         codes = range(256)
     else:
-        codes = sorted(set(range(256)) - {0x76, 0xCB, 0xDD, 0xED, 0xF3, 0xFB, 0xFD})
+        codes = sorted(set(range(256)) - {0x76, 0xCB, 0xDD, 0xED, 0xFD})
     prefix = {"base": "", "ddcb": "dd cb __ ", "fdcb": "fd cb __ "}.get(group, group + " ")
     return [f"{prefix}{code:02x}" for code in codes]
 
@@ -64,9 +66,10 @@ def _fetch(cache, name):
 def _registers(state):
     return bytearray(
         struct.pack(
-            "<8B7H",
+            "<8B7H4B",
             *(state[key] for key in "facbedlh"),
             *(state[key] for key in ("sp", "ix", "iy", "af_", "bc_", "de_", "hl_")),
+            *(state[key] for key in ("i", "im", "iff1", "iff2")),
         )
     )
 
