@@ -1,10 +1,11 @@
 """Execute the emitted operations and compare them to an independent Z80 core."""
 
 import pytest
-from deity_informant_ir import Address, InstructionEffects, Site
+from deity_informant_ir import Address, InstructionEffects, Provider, Site
 from z80 import HL
 
 from deity_informant_z80 import Z80
+from deity_informant_z80.corpus import REGISTERS
 from deity_informant_z80.provider import CONTROL
 from deity_informant_z80.reference import Machine
 
@@ -155,3 +156,10 @@ def test_false_conditional_return_has_no_stack_reads():
     bus = Bus()
     assert execute(ins, registers, {}, bus) == 0
     assert bus.trace == [(0xFFFF, "r-m-")]
+
+
+def test_provider_facts():
+    assert isinstance(Z80(), Provider) and Z80.name == "z80"
+    assert (Z80.register_bytes, Z80.address_bits) == (REGISTERS.size, 16)
+    longest = Z80.effects(Site(Address("m", 0), "flat", 0), bytes.fromhex("ddcb0506ff"))
+    assert sum(span.length for span in longest.bytes) == Z80.fetch_bytes

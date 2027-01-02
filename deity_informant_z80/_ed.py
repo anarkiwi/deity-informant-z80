@@ -15,7 +15,7 @@ def _nibbles(b, left):
     else:
         updated = b.join(b.shift(src, -4), b.shift(low, 4))
         nibble = b.mask(src, 15)
-    b.bus(O.STORE, HL, updated)
+    b.bus("write", HL, updated)
     b.move(A, b.join(b.mask(A, 0xF0), nibble))
     alu.logical(b, A, b.mask(F, alu.C))
 
@@ -27,7 +27,7 @@ def _xy(b, value):
 def _transfer(b, delta, compare):
     value = b.load(HL)
     if not compare:
-        b.bus(O.STORE, DE, value)
+        b.bus("write", DE, value)
         b.adjust(DE, delta)
     b.adjust(HL, delta)
     b.adjust(BC, -1)
@@ -49,13 +49,13 @@ def _block_port(b, delta, output):
     if output:
         value = b.load(HL)
         b.adjust(B, -1)
-        b.bus(O.STORE, BC, value, "port", port=(0, BC))
+        b.port("write", BC, value, (0, BC))
         b.adjust(HL, delta)
         addend = L
     else:
         value = b.temp()
-        b.bus(O.LOAD, BC, value, "port", port=(0, BC))
-        b.bus(O.STORE, HL, value)
+        b.port("read", BC, value, (0, BC))
+        b.bus("write", HL, value)
         b.adjust(B, -1)
         b.adjust(HL, delta)
         addend = b.op(O.INT_ADD, C, delta)
@@ -117,10 +117,10 @@ def extended(b, ins):
         raise NotImplementedError(f"unsupported Z80 opcode ed {ins.code:02x}")
     elif ins.z == 0:
         dst = REG[ins.y] or b.temp()
-        b.bus(O.LOAD, BC, dst, "port", port=(0, BC))
+        b.port("read", BC, dst, (0, BC))
         alu.logical(b, dst, b.mask(F, alu.C))
     elif ins.z == 1:
-        b.bus(O.STORE, BC, REG[ins.y] or const(0), "port", port=(0, BC))
+        b.port("write", BC, REG[ins.y] or const(0), (0, BC))
     elif ins.z == 2:
         b.move(HL, alu.arithmetic(b, HL, ins.word(), subtract=not ins.y & 1, mode="carry"))
     elif ins.z == 3:
