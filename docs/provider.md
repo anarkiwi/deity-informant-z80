@@ -1,5 +1,7 @@
 # Z80 instruction effects
 
+`Z80` subclasses the IR `Provider` and declares `name`, `register_bytes`, `fetch_bytes`
+and `address_bits`. `fetch_bytes` covers every encoding without a repeated prefix.
 `Z80.effects(site, data)` implements the IR v1 `InstructionEffects` protocol.
 Supply consecutive bytes in fetch order, including any wrapping tail at
 address zero. The provider consumes one instruction and preserves the site's

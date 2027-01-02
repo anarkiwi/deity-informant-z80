@@ -2,11 +2,14 @@
 
 from dataclasses import dataclass
 
-from deity_informant_ir import Instruction, Op, Opcode as O, Site, Value
+from deity_informant_ir import Instruction, Op, Opcode as O, Provider, Site, Value
 
 from . import _alu as alu
 from ._ed import extended
 from ._ir import (
+    ADDRESS_BITS,
+    FETCH_BYTES,
+    REGISTER_BYTES,
     A,
     AF,
     AF2,
@@ -63,7 +66,7 @@ class _Fields:
 
     def write(self, b, number, value):
         if number == 6:
-            b.bus(O.STORE, self.address, value)
+            b.bus("write", self.address, value)
         else:
             b.move(self.reg(number), value)
 
@@ -147,7 +150,7 @@ def _indirect(b, ins):
         b.word_transfer(ins.pair, ins.operand, ins.y & 1)
     else:
         address = ins.word() if ins.y < 4 else ins.operand
-        b.bus(O.LOAD if ins.y & 1 else O.STORE, address, A)
+        b.bus("read" if ins.y & 1 else "write", address, A)
 
 
 def _low(b, ins):
@@ -180,14 +183,14 @@ def _port(b, ins):
     high = b.shift(high, 8)
     low = Value("c", ins.operand.offset, 2, ins.operand.origins)
     address = b.join(high, low)
-    b.bus(O.LOAD if ins.code == 0xDB else O.STORE, address, A, "port", port=(low.offset, high))
+    b.port("read" if ins.code == 0xDB else "write", address, A, (low.offset, high))
 
 
 def _stack_exchange(b, pair):
     top = b.op(O.INT_ADD, SP, 1)
     lo, hi = b.load(SP, "stack"), b.load(top, "stack")
-    b.bus(O.STORE, top, byte(pair, 1), "stack")
-    b.bus(O.STORE, SP, byte(pair), "stack")
+    b.bus("write", top, byte(pair, 1), "stack")
+    b.bus("write", SP, byte(pair), "stack")
     b.move(byte(pair), lo)
     b.move(byte(pair, 1), hi)
 
@@ -275,7 +278,7 @@ def _lift(b, prefix, ins):
         raise NotImplementedError("HALT requires an interrupt model")
     elif ins.code < 0x80:
         if ins.z == 6:
-            b.bus(O.LOAD, ins.address, ins.reg(ins.y))
+            b.bus("read", ins.address, ins.reg(ins.y))
         else:
             ins.write(b, ins.y, ins.reg(ins.z))
     elif ins.code < 0xC0:
@@ -285,8 +288,13 @@ def _lift(b, prefix, ins):
     return None
 
 
-class Z80:
+class Z80(Provider):
     """Lift a single instruction at a caller-supplied site."""
+
+    name = "z80"
+    register_bytes = REGISTER_BYTES
+    fetch_bytes = FETCH_BYTES
+    address_bits = ADDRESS_BITS
 
     @staticmethod
     def effects(site: Site, data: bytes) -> Instruction:
