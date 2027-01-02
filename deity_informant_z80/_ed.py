@@ -1,9 +1,10 @@
 """Extended Z80 operations, with a control-flow edge for each block repetition."""
 
 from deity_informant_ir import Op, Opcode as O
+from deity_informant_ir.provider import const
 
 from . import _alu as alu
-from ._ir import A, B, BC, C, DE, F, HL, I, IFF1, IFF2, IM, L, MOD, REG, const
+from ._ir import A, B, BC, C, DE, F, HL, I, IFF1, IFF2, IM, L, REG
 
 
 def _nibbles(b, left):
@@ -85,7 +86,7 @@ def _block(b, ins):
     if ins.code & 16:
         if ins.z >= 2:
             _repeat_io(b, more)
-        return Op(O.CBRANCH, (more,), aux=(b.fall - 2) % MOD)
+        return Op(O.CBRANCH, (more,), aux=(b.fall - 2) % b.modulus)
     return None
 
 

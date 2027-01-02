@@ -1,8 +1,9 @@
 """Z80 arithmetic and flag construction in integer IR."""
 
 from deity_informant_ir import Opcode as O
+from deity_informant_ir.provider import const, part
 
-from ._ir import A, F, byte, const
+from ._ir import A, F
 
 S, Z, Y, H, X, PV, N, C = (1 << n for n in reversed(range(8)))
 XY = X | Y
@@ -16,7 +17,7 @@ def parity(b, value):
 
 
 def sz(b, value, *, xy=None):
-    high = value if value.width == 1 else byte(value, 1)
+    high = value if value.width == 1 else part(value, 1)
     sign = b.mask(high, S | XY if xy is None else S)
     flags = b.join(sign, b.shift(b.op(O.INT_EQUAL, value, 0), 6))
     return flags if xy is None else b.join(flags, b.mask(xy, XY))
@@ -29,7 +30,7 @@ def logical(b, value, extra):
 def _carries(b, left, right, result, subtract):
     """Return half carry, signed overflow and carry from the operand and result signs."""
     if left.width == 2:
-        left, right, result = (byte(v, 1) for v in (left, right, result))
+        left, right, result = (part(v, 1) for v in (left, right, result))
     different = b.op(O.INT_XOR, left, right)
     carries = b.op(O.INT_XOR, different, result)
     signs = different if subtract else b.op(O.INT_XOR, different, S)
@@ -48,7 +49,7 @@ def arithmetic(b, left, right, *, subtract=False, mode="plain"):
         result = b.op(opcode, result, incoming)
     half, overflow, carry = _carries(b, left, right, result, subtract)
     if left.width == 2 and mode == "plain":
-        flags = b.join(b.mask(F, SZPV), b.mask(byte(result, 1), XY), half, carry)
+        flags = b.join(b.mask(F, SZPV), b.mask(part(result, 1), XY), half, carry)
     else:
         if mode == "inc":
             carry = b.mask(F, C)
