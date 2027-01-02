@@ -5,9 +5,10 @@ and `address_bits`. `fetch_bytes` covers every encoding without a repeated prefi
 `Z80.effects(site, data)` implements the IR v1 `InstructionEffects` protocol.
 Supply consecutive bytes in fetch order, including any wrapping tail at
 address zero. The provider consumes one instruction and preserves the site's
-mapping and variant. A missing opcode, truncated operand, instruction longer
-than the address space or out-of-range PC raises `ValueError`. Unsupported
-instructions raise `NotImplementedError`.
+mapping and variant. A missing opcode or truncated operand raises the IR's
+`Truncated`, a `ValueError`, and an instruction longer than the address space
+or an out-of-range PC raises `ValueError`. Unsupported instructions raise
+`NotImplementedError`.
 
 ## Supported encodings
 
@@ -57,8 +58,9 @@ describes the documented instruction set.
 
 ## Verification
 
-The [instruction tests](../tests/test_provider.py) compare emitted operations
-with the independent [z80](https://pypi.org/project/z80/) emulator. They
+The [instruction tests](../tests/test_provider.py) check the provider with the IR's
+conformance suite, run the emitted operations on the IR's reference interpreter and
+compare them with the independent [z80](https://pypi.org/project/z80/) emulator. They
 exercise each instruction family with complementary incoming flags, index
 and register aliases and a wrapping fetch. The [loop test](../tests/test_pipeline.py)
 round-trips a graph through the shared IR codec and uses the generic

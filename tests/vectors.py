@@ -11,7 +11,7 @@ from fixturecache import Cache, Manifest
 from tqdm import tqdm
 
 from deity_informant_z80 import Z80
-from .evaluator import Bus, execute
+from .bus import Bus
 
 MANIFEST = Path(__file__).with_name("vectors.toml")
 _ORIGINAL = (
@@ -68,8 +68,8 @@ def check(test):
     ins = Z80.effects(Site(Address("m", start), "flat", 0), data)
     registers = _registers(initial)
     io = test.get("ports", [])
-    bus = Bus(incoming=io[0][1] if io else None)
-    pc = execute(ins, registers, ram, bus)
+    bus = Bus(ram, incoming=io[0][1] if io else None)
+    pc = bus.execute(ins, data, registers)
     expected = _registers(final)
     registers[0] &= 0xD7
     expected[0] &= 0xD7

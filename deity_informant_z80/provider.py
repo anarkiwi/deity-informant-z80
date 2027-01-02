@@ -3,13 +3,11 @@
 from dataclasses import dataclass
 
 from deity_informant_ir import Instruction, Op, Opcode as O, Provider, Site, Value
+from deity_informant_ir.provider import Truncated, const, part
 
 from . import _alu as alu
 from ._ed import extended
 from ._ir import (
-    ADDRESS_BITS,
-    FETCH_BYTES,
-    REGISTER_BYTES,
     A,
     AF,
     AF2,
@@ -26,13 +24,10 @@ from ._ir import (
     IFF2,
     IX,
     IY,
-    MOD,
     PAIRS,
     REG,
     SP,
     Builder,
-    byte,
-    const,
 )
 
 __all__ = ["CONTROL", "PAIRS", "Z80"]
@@ -58,7 +53,7 @@ class _Fields:
 
     def reg(self, number):
         if number in (4, 5) and self.address == self.pair:
-            return byte(self.pair, 5 - number)
+            return part(self.pair, 5 - number)
         return REG[number]
 
     def read(self, b, number):
@@ -99,7 +94,7 @@ def _prefix(data):
         pair = IX if data[pos] == 0xDD else IY
         pos += 1
     if pos >= len(data):
-        raise ValueError("missing opcode")
+        raise Truncated("missing opcode")
     prefix = data[pos] if data[pos] in (0xCB, 0xED) else None
     if prefix == 0xED:
         pair = HL
@@ -111,19 +106,21 @@ def _decode(site, data):
     before = prefix == 0xCB and pair != HL
     opcode_at = pos + int(before)
     if opcode_at >= len(data):
-        raise ValueError("truncated prefixed opcode")
+        raise Truncated("truncated prefixed opcode")
     code = data[opcode_at]
     displaced = before or (pair != HL and prefix is None and _indexed(code))
     start = pos + 1 + int(displaced)
     end = start + _size(code, prefix)
-    if len(data) < end or end > MOD:
+    if end > 1 << Builder.address_bits:
         raise ValueError("invalid instruction length")
+    if len(data) < end:
+        raise Truncated("truncated operand")
     b = Builder(site, data[:end], {*range(pos), opcode_at})
     address = pair
     if displaced:
         index = pos if before else pos + 1
         delta = (data[index] ^ 128) - 128
-        address = b.op(O.INT_ADD, pair, Value("c", delta % MOD, 2, (b.accesses[index].base,)))
+        address = b.op(O.INT_ADD, pair, Value("c", delta % b.modulus, 2, (b.accesses[index].base,)))
     return b, prefix, _Fields(code, pair, address, b.immediate(data[start:end], start))
 
 
@@ -134,7 +131,7 @@ def _condition(b, number):
 
 def _relative(b, ins):
     delta = (ins.operand.offset ^ 128) - 128
-    target = (b.fall + delta) % MOD
+    target = (b.fall + delta) % b.modulus
     if ins.y == 3:
         return Op(O.BRANCH, (), aux=target)
     if ins.y == 2:
@@ -189,10 +186,10 @@ def _port(b, ins):
 def _stack_exchange(b, pair):
     top = b.op(O.INT_ADD, SP, 1)
     lo, hi = b.load(SP, "stack"), b.load(top, "stack")
-    b.bus("write", top, byte(pair, 1), "stack")
-    b.bus("write", SP, byte(pair), "stack")
-    b.move(byte(pair), lo)
-    b.move(byte(pair, 1), hi)
+    b.bus("write", top, part(pair, 1), "stack")
+    b.bus("write", SP, part(pair, 0), "stack")
+    b.move(part(pair, 0), lo)
+    b.move(part(pair, 1), hi)
 
 
 def _stack_transfer(b, ins):
@@ -253,7 +250,7 @@ def _bits(b, ins):
     src = ins.read(b, 6 if indexed else ins.z)
     group = ins.code >> 6
     if group == 1:
-        alu.bit_test(b, src, ins.y, byte(ins.address, 1) if indexed else src)
+        alu.bit_test(b, src, ins.y, part(ins.address, 1) if indexed else src)
         return
     if group == 0:
         result = alu.rotate(b, ins.y, src)
@@ -292,14 +289,15 @@ class Z80(Provider):
     """Lift a single instruction at a caller-supplied site."""
 
     name = "z80"
-    register_bytes = REGISTER_BYTES
-    fetch_bytes = FETCH_BYTES
-    address_bits = ADDRESS_BITS
+    register_bytes = 2 * len(PAIRS) + len(CONTROL)
+    #: The longest encoding without a repeated prefix, such as DD CB, a displacement and an opcode.
+    fetch_bytes = 4
+    address_bits = Builder.address_bits
 
     @staticmethod
     def effects(site: Site, data: bytes) -> Instruction:
         """Consume exactly one instruction from the beginning of data."""
-        if not 0 <= site.pc.offset < MOD:
+        if not 0 <= site.pc.offset < 1 << Z80.address_bits:
             raise ValueError("PC outside Z80 address space")
         b, prefix, ins = _decode(site, data)
         return b.finish(_lift(b, prefix, ins))
