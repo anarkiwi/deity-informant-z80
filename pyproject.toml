@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deity-informant-z80"
-version = "0.2.2"
+version = "0.2.3"
 description = "Z80 instruction effects for Deity Informant IR"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,19 +21,23 @@ dependencies = ["deity-informant-ir>=0.1.3,<0.2"]
 Repository = "https://github.com/anarkiwi/deity-informant-z80"
 
 [project.optional-dependencies]
-reference = ["z80==1.2.0", "tqdm"]
+reference = ["z80==1.2.0"]
 dev = [
     "deity-informant-analysis>=0.2.0,<0.3",
     "z80==1.2.0",
     "tqdm",
     "black",
     "build",
+    "deptry",
+    "import-linter",
+    "pyfixturecache>=0.1,<0.2",
     "pylint",
     "pysayme>=0.17",
     "pytest",
     "pytest-cov",
     "pytest-timeout",
     "pytest-xdist",
+    "pyyaml",
 ]
 
 [tool.setuptools]
@@ -64,7 +68,35 @@ disable = [
 ]
 
 [tool.pysayme]
-roots = ["deity_informant_z80", "tests"]
+roots = ["deity_informant_z80", "tests", "tools"]
 strict-roots = true
 strict-reasons = true
 behaviour = true
+
+[tool.importlinter]
+root_package = "deity_informant_z80"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "A provider decodes to IR effects and neither lifts, compiles nor runs processes"
+type = "forbidden"
+source_modules = ["deity_informant_z80"]
+forbidden_modules = [
+    "deity_informant",
+    "deity_informant_6502",
+    "deity_informant_6809",
+    "deity_informant_68000",
+    "deity_informant_analysis",
+    "deity_informant_emitc",
+    "deity_informant_evidence",
+    "deity_informant_zcode",
+    "llvm_irbridge",
+    "subprocess",
+    "urllib",
+]
+
+[tool.deptry]
+optional_dependencies_dev_groups = ["dev"]
+
+[tool.boundaries.extras]
+reference = ["deity_informant_z80.reference"]

@@ -10,7 +10,7 @@ import struct
 
 from .provider import CONTROL, PAIRS
 
-_ENTRY = 0x2000
+ENTRY = 0x2000
 _BUFFER = 0x4000
 _OUTPUT = 0x8000
 _STOP = 0x1234
@@ -34,7 +34,7 @@ class Case:  # pylint: disable=too-many-instance-attributes
     expected: tuple[int, bytes] | None = None
 
 
-def _case(name, code, *, entry=_ENTRY, data=b"", expected=None, **pairs):
+def _case(name, code, *, entry=ENTRY, data=b"", expected=None, **pairs):
     pairs.setdefault("sp", 0xF000)
     pairs.setdefault("hl", _BUFFER)
     memory = bytearray(65536)
@@ -60,7 +60,7 @@ def _loops() -> Iterator[Case]:
         )
         yield replace(stream, inputs=data)
         # LD A,(HL) / OR A / CALL NZ,negate / LD (HL),A / INC HL / DJNZ / RET
-        body = bytes.fromhex("7e b7 c4") + struct.pack("<H", _ENTRY + 10)
+        body = bytes.fromhex("7e b7 c4") + struct.pack("<H", ENTRY + 10)
         yield _case(
             f"negate-{length}",
             body + bytes.fromhex("77 23 10 f7 c9 ed 44 c9"),
@@ -97,7 +97,7 @@ def _dispatch() -> Iterator[Case]:
     code = bytearray(dispatch)
     table = bytearray()
     for handler in handlers:
-        table.extend(struct.pack("<H", _ENTRY + len(code)))
+        table.extend(struct.pack("<H", ENTRY + len(code)))
         code.extend(handler + bytes.fromhex("32 00 80 c9"))
     for value, slot in product((0, 0x80, 0xFF), range(len(handlers))):
         result = (value + 1, value - 1, value >> 1)[slot] & 255
@@ -117,7 +117,7 @@ def _patches() -> Iterator[Case]:
         ("operand", 6, b"\x3e\x00", b"ABC", b"ABC"),
         ("opcode", 5, b"\x00", b"\x3c\x3d\x3c", b"\x01\xff\x01"),
     ):
-        body = bytes.fromhex("7e 32") + struct.pack("<H", _ENTRY + site) + b"\xaf" + patch
+        body = bytes.fromhex("7e 32") + struct.pack("<H", ENTRY + site) + b"\xaf" + patch
         body += bytes.fromhex("12 23 13")
         yield _case(
             f"patch-{kind}",
@@ -179,7 +179,7 @@ def _loop_end(body_size):
 
 
 def _call_after(prefix, suffix, opcode=0xCD):
-    target = _ENTRY + len(prefix) + _CALL.size + len(suffix)
+    target = ENTRY + len(prefix) + _CALL.size + len(suffix)
     return prefix + _CALL.pack(opcode, target) + suffix
 
 
@@ -222,8 +222,8 @@ def generated(seed: int = 0, depth: int = 4) -> Iterator[Case]:
         )
 
 
-_VARIANTS = ("standard", "standard_back", "turbo")
-_PAYLOADS = {
+VARIANTS = ("standard", "standard_back", "turbo")
+PAYLOADS = {
     "literal": bytes(range(256)),
     "run": b"A" * 257,
     "mixed": bytes(range(160)) * 2 + b"xyxyxyxy" * 5 + bytes(range(160)),
@@ -232,10 +232,10 @@ _PAYLOADS = {
 
 def zx0(directory: Path) -> Iterator[Case]:
     """Read locally built ZX0 decoders and streams, with no network access."""
-    for variant in _VARIANTS:
+    for variant in VARIANTS:
         code = (directory / f"{variant}.bin").read_bytes()
         backward = variant.endswith("_back")
-        for name, original in _PAYLOADS.items():
+        for name, original in PAYLOADS.items():
             stream = (directory / f"{name}{'_back' if backward else ''}.zx0").read_bytes()
             yield _case(
                 f"zx0-{variant}-{name}",
@@ -314,13 +314,3 @@ def libc(directory: Path) -> Iterator[Case]:
             expected=(_BUFFER, data),
         )
     yield from _copy_cases(directory)
-
-
-if __name__ == "__main__":
-    import argparse
-
-    from ._fixtures import prepare
-
-    parser = argparse.ArgumentParser(description="Build SDCC, z88dk and ZX0 test fixtures")
-    parser.add_argument("directory", type=Path)
-    prepare(parser.parse_args().directory, _ENTRY, _VARIANTS, _PAYLOADS)

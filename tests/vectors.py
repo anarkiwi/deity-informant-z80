@@ -1,22 +1,19 @@
-"""Check the emitted IR against pinned SingleStepTests Z80 v1 JSON files."""
+"""Check the emitted IR against the SingleStepTests Z80 v1 JSON files pinned in vectors.toml."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import struct
-from tempfile import NamedTemporaryFile
-from urllib.parse import quote
-from urllib.request import urlopen
 
 from deity_informant_ir import Address, Site
+from fixturecache import Cache, Manifest
 from tqdm import tqdm
 
 from deity_informant_z80 import Z80
 from .evaluator import Bus, execute
 
-_REV = "ebe1875d48f374bcfd4b505d8eb8ee751568b5f7"
-_URL = f"https://raw.githubusercontent.com/SingleStepTests/z80/{_REV}/v1/"
+MANIFEST = Path(__file__).with_name("vectors.toml")
 _ORIGINAL = (
     set(range(0x40, 0x80)) - {0x76}
     | set(range(6, 0x40, 8))
@@ -50,17 +47,6 @@ def files(group):
         codes = sorted(set(range(256)) - {0x76, 0xCB, 0xDD, 0xED, 0xFD})
     prefix = {"base": "", "ddcb": "dd cb __ ", "fdcb": "fd cb __ "}.get(group, group + " ")
     return [f"{prefix}{code:02x}" for code in codes]
-
-
-def _fetch(cache, name):
-    path = cache / f"{name}.json"
-    if not path.exists():
-        with urlopen(_URL + quote(path.name), timeout=30) as response:
-            payload = response.read()
-        with NamedTemporaryFile(dir=cache, delete=False) as temp:
-            temp.write(payload)
-        Path(temp.name).replace(path)
-    return path
 
 
 def _registers(state):
@@ -114,8 +100,7 @@ def main():
         "--opcode", action="append", help='select a file within the group, e.g. "ed b0"'
     )
     args = parser.parse_args()
-    cache = args.cache / _REV
-    cache.mkdir(parents=True, exist_ok=True)
+    cache, manifest = Cache(args.cache), Manifest.load(MANIFEST)
     names = files(args.group)
     if args.opcode:
         if not set(args.opcode) <= set(names):
@@ -123,7 +108,7 @@ def main():
         names = args.opcode
     total = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
-        paths = pool.map(lambda name: _fetch(cache, name), names)
+        paths = pool.map(lambda name: cache.resolve(manifest[name]), names)
         for path in tqdm(paths, total=len(names), unit="file"):
             vectors = json.loads(path.read_bytes())
             if len(vectors) != 1000:
@@ -131,7 +116,7 @@ def main():
             for test in vectors:
                 check(test)
             total += len(vectors)
-    print(f"{total:,} vectors passed at {_REV}")
+    print(f"{total:,} vectors passed")
 
 
 if __name__ == "__main__":
