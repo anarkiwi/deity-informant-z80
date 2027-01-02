@@ -76,9 +76,11 @@ python -m tests.vectors ddcb                  # indexed CB through IX
 python -m tests.vectors all                   # all supported files
 ```
 
-The [runner](../tests/vectors.py) downloads the selected
+The [runner](../tests/vectors.py) resolves the selected
 [SingleStepTests Z80 v1 files](https://github.com/SingleStepTests/z80/tree/ebe1875d48f374bcfd4b505d8eb8ee751568b5f7/v1)
-to `build/vectors/<revision>` and reuses them on subsequent runs. The files
+through [pyfixturecache](https://github.com/anarkiwi/pyfixturecache), which checks each
+download against its SHA-256 in `tests/vectors.toml` and keeps it under `build/vectors`.
+`python -m tools.pin_vectors <commit>` rewrites the pins for another revision. The files
 are emulator-generated and MIT-licensed. Checks compare PC, register bytes
 with F masked to D7h, sparse RAM, port transactions and the sequence of
 memory and I/O addresses and directions. The runner ignores idle and

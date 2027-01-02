@@ -1,0 +1,75 @@
+[fixtures."zx0.c"]
+filename = "zx0.c"
+sha256 = "8649b67476d359b69b12a25bc3fb82023506b2e106c1b4b7dfff6a595f324c4a"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/src/zx0.c"
+
+[fixtures."zx0.h"]
+filename = "zx0.h"
+sha256 = "1f4981f3d604bd99a67bd22e4af2b89aaa63b2480b0ffc2d5feb0e403f3edc2f"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/src/zx0.h"
+
+[fixtures."optimize.c"]
+filename = "optimize.c"
+sha256 = "131f269d1462f159e8ab551ce6975a48b3e92b5afe78d4c18d5286f3a27f4b8c"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/src/optimize.c"
+
+[fixtures."compress.c"]
+filename = "compress.c"
+sha256 = "2ad938c072c41207f8f0d3d046c01ed1076640e7b30042ee93788ad1b912b63b"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/src/compress.c"
+
+[fixtures."memory.c"]
+filename = "memory.c"
+sha256 = "bd61dc1e9cc16f6b2dc71a2fea390104e68a382ecc73d5d95856bcf36857e905"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/src/memory.c"
+
+[fixtures."dzx0_standard.asm"]
+filename = "dzx0_standard.asm"
+sha256 = "95b5dde1cfb334cb09d8be566728662bd94eb867f8c2f5437c31d78f2f4647b0"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/z80/dzx0_standard.asm"
+
+[fixtures."dzx0_standard_back.asm"]
+filename = "dzx0_standard_back.asm"
+sha256 = "5e0d327925c49a8bd23e2456731221bf2e71bdada60728e3b863537693416771"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/z80/dzx0_standard_back.asm"
+
+[fixtures."dzx0_turbo.asm"]
+filename = "dzx0_turbo.asm"
+sha256 = "9de7ca474bf03bdb4fe773f0eb1327744fae5558c285d5e670388b8ba20bc39d"
+archive = "https://codeload.github.com/einar-saukas/ZX0/tar.gz/ecde3a2ae05061fe06469ed46df81a33b7de7d86"
+archive_sha256 = "f52eef64185c795b9b4080296ba9bc2f5f32fc2c6a1f3f3b264b05d14b08f99a"
+member = "ZX0-ecde3a2ae05061fe06469ed46df81a33b7de7d86/z80/dzx0_turbo.asm"
+
+[fixtures."asm_strlen.asm"]
+filename = "asm_strlen.asm"
+sha256 = "0f932d15db854b6ccdb65b12470e77efa7062dc926a0df1a7ac66f966c5f205f"
+sources = ["https://raw.githubusercontent.com/z88dk/z88dk/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80/asm_strlen.asm"]
+
+[fixtures."asm_strcmp.asm"]
+filename = "asm_strcmp.asm"
+sha256 = "3e681c3666a8bf3cca002290c232235e2e83a67da85a3b09912c500eb766f5db"
+sources = ["https://raw.githubusercontent.com/z88dk/z88dk/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80/asm_strcmp.asm"]
+
+[fixtures."asm_memcpy.asm"]
+filename = "asm_memcpy.asm"
+sha256 = "f4ffdf26bdd06f732d88989ecebaea132ed07e721cb9c9eda713b3503c9eb0e0"
+sources = ["https://raw.githubusercontent.com/z88dk/z88dk/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80/asm_memcpy.asm"]
+
+[fixtures."asm_memmove.asm"]
+filename = "asm_memmove.asm"
+sha256 = "d0457e8e42815fcd278119ae080f4fc0b7d4fbf306dac0ca2772978818237c94"
+sources = ["https://raw.githubusercontent.com/z88dk/z88dk/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80/asm_memmove.asm"]

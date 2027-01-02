@@ -4,11 +4,12 @@ from dataclasses import replace
 import os
 from pathlib import Path
 
+from fixturecache import MissingFixture
 import pytest
 
-from deity_informant_z80 import _fixtures
 from deity_informant_z80.corpus import REGISTERS, generated, libc, sdcc, stateful, synthetic, zx0
 from deity_informant_z80.reference import run
+from tools import corpus as builder
 
 
 def _check(case):
@@ -61,14 +62,13 @@ def test_successive_entries():
         result = _check(replace(step, memory=result.memory))
 
 
-def test_reject_changed_source(tmp_path, monkeypatch):
-    source = tmp_path / "source.tar.gz"
-    source.write_bytes(b"unverified archive")
-    monkeypatch.setattr(_fixtures, "_URL", source.as_uri())
-    cache = tmp_path / "cache"
-    with pytest.raises(ValueError, match="checksum"):
-        _fixtures.prepare(cache, 0, (), {})
-    assert not list(cache.iterdir())
+def test_unavailable_source_builds_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("FIXTURECACHE_DIR", str(tmp_path / "objects"))
+    monkeypatch.setenv("FIXTURECACHE_OFFLINE", "1")
+    output = tmp_path / "corpus"
+    with pytest.raises(MissingFixture):
+        builder.prepare(output)
+    assert not output.exists()
 
 
 @pytest.fixture(name="cache")

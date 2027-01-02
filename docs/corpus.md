@@ -14,7 +14,7 @@ cases run offline. For the full corpus, install the system packages `gcc`,
 
 ```sh
 export Z80_CORPUS="$PWD/build/corpus"
-python -m deity_informant_z80.corpus "$Z80_CORPUS"
+python tools/corpus.py "$Z80_CORPUS"
 pytest tests/test_corpus.py -n auto --dist=worksteal
 ```
 
@@ -35,8 +35,11 @@ cache files fail the tests. Without it, pytest skips the SDCC, z88dk and ZX0 tes
 | `zx0(path)` | Standard, backwards and self-modifying turbo decoders on literals, runs and repeated spans | Original decompressed bytes |
 
 The SDCC functions take the buffer pointer in HL under `__sdcccall(1)`.
-The fixture builder checks the archive SHA-256 for a [pinned ZX0 revision](https://github.com/einar-saukas/ZX0/tree/ecde3a2ae05061fe06469ed46df81a33b7de7d86)
-before extracting it, builds its C compressor and assembles its decoder
+The [fixture builder](../tools/corpus.py) is not part of the installed package. It
+resolves the sources in `tools/fixtures.toml` through
+[pyfixturecache](https://github.com/anarkiwi/pyfixturecache), which checks the archive
+and each file of a [pinned ZX0 revision](https://github.com/einar-saukas/ZX0/tree/ecde3a2ae05061fe06469ed46df81a33b7de7d86)
+against its SHA-256. It then builds the C compressor and assembles the decoder
 sources with Pasmo. Generated code and compressed streams stay in the cache.
 
 ## Composed programs
@@ -57,7 +60,7 @@ addresses below the restored stack pointer.
 
 ## z88dk libc
 
-The builder verifies each source SHA-256 against the [pinned string routines](https://github.com/z88dk/z88dk/tree/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80).
+The manifest also pins the SHA-256 of each of the [z88dk string routines](https://github.com/z88dk/z88dk/tree/b6da0b9a269d03ead7de48cc7a427172ccfceec0/libsrc/string/z80).
 Pasmo selects the Z80 path with unrolling disabled. The builder removes section
 and linkage directives, supplies the configuration symbols and expands
 `ld hl,de` to `ld h,d` followed by `ld l,e` per the [z88dk encoding tests](https://github.com/z88dk/z88dk/blob/b6da0b9a269d03ead7de48cc7a427172ccfceec0/src/z80asm/dev/cpu/cpu_test_z80_ok.asm).

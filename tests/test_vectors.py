@@ -1,8 +1,9 @@
 """Independent checks of sparse state, active bus phases and vector selection."""
 
+from fixturecache import Manifest
 import pytest
 
-from .vectors import check, files
+from .vectors import MANIFEST, check, files
 
 
 def test_file_groups():
@@ -11,6 +12,9 @@ def test_file_groups():
     assert len(files("original")) == 88
     assert set(files("original")) < set(files("base"))
     assert {"db", "ed b0", "fd cb __ 46", "dd 21"} <= set(names)
+    pinned = Manifest.load(MANIFEST)
+    assert set(pinned) == set(names)
+    assert {entry.filename for entry in pinned.values()} == {f"{name}.json" for name in names}
 
 
 def test_vector_input():

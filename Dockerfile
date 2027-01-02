@@ -20,7 +20,14 @@ RUN /venv/bin/python -m build --no-isolation --outdir /dist \
 
 FROM fixtures AS corpus
 COPY --from=build /venv /venv
-RUN /venv/bin/python -m deity_informant_z80.corpus /corpus
+COPY tools/corpus.py tools/fixtures.toml /tools/
+RUN /venv/bin/python /tools/corpus.py /corpus
+
+FROM base AS bare
+WORKDIR /src
+COPY --from=build /dist /dist
+COPY pyproject.toml tools/bare_imports.py ./
+RUN pip install --no-cache-dir /dist/*.whl && pip check && python bare_imports.py > /bare.txt
 
 FROM base AS test
 COPY --from=corpus /corpus /corpus
@@ -28,11 +35,14 @@ ENV Z80_CORPUS=/corpus
 ENV PATH="/venv/bin:${PATH}" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
 COPY --from=build /venv /venv
 COPY --from=build /dist /dist
+COPY --from=bare /bare.txt /bare.txt
 WORKDIR /src
 COPY pyproject.toml .
 COPY deity_informant_z80 deity_informant_z80
 COPY tests tests
+COPY tools tools
 WORKDIR /checks
 COPY pyproject.toml .
 COPY tests tests
+COPY tools tools
 CMD ["pytest", "tests/", "-n", "auto", "--dist=worksteal", "--cov=deity_informant_z80", "--cov-fail-under=86"]
